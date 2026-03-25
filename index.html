@@ -633,14 +633,25 @@
             // Weather Setup
             const weatherBtn = document.getElementById('weather-btn');
             const weatherResult = document.getElementById('weather-result');
+            const weatherContainer = document.getElementById('weather-cards-container');
             const weatherError = document.getElementById('weather-error');
 
-            weatherBtn.innerHTML = "Wetter abrufen";
+            const refreshIcon = `<svg class="w-4 h-4 inline mr-1" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>`;
+            const cachedWeather = localStorage.getItem(`weather_${city.id}`);
+
             weatherBtn.disabled = false;
             weatherBtn.onclick = () => fetchWeather(city);
-
-            weatherResult.classList.add('hidden');
             weatherError.classList.add('hidden');
+
+            if (cachedWeather) {
+                weatherContainer.innerHTML = JSON.parse(cachedWeather).html;
+                weatherResult.classList.remove('hidden');
+                weatherBtn.innerHTML = refreshIcon + " Aktualisieren";
+            } else {
+                weatherContainer.innerHTML = '';
+                weatherResult.classList.add('hidden');
+                weatherBtn.innerHTML = "Wetter abrufen";
+            }
 
             document.getElementById('city-modal').classList.add('active');
         }
@@ -785,6 +796,9 @@
                         container.innerHTML = generatedHtml;
                         resultDiv.classList.remove('hidden');
                         errorP.classList.add('hidden');
+
+                        // Cache locally
+                        localStorage.setItem(`weather_${city.id}`, JSON.stringify({ html: generatedHtml }));
                     } else {
                         throw new Error("Reisedatum liegt nicht in den nächsten 16 Tagen.");
                     }
@@ -796,7 +810,9 @@
                 errorP.textContent = error.message || "Fehler beim Abrufen der Wetterdaten.";
                 errorP.classList.remove('hidden');
             } finally {
-                btn.innerHTML = "Aktualisieren";
+                const hasCache = localStorage.getItem(`weather_${city.id}`);
+                const refreshIcon = `<svg class="w-4 h-4 inline mr-1" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>`;
+                btn.innerHTML = hasCache ? refreshIcon + " Aktualisieren" : "Wetter abrufen";
                 btn.disabled = false;
             }
         }
@@ -807,13 +823,13 @@
                 let keysToRemove = [];
                 for (let i = 0; i < localStorage.length; i++) {
                     const key = localStorage.key(i);
-                    if (key && key.startsWith('notes_')) {
+                    if (key && (key.startsWith('notes_') || key.startsWith('weather_'))) {
                         keysToRemove.push(key);
                     }
                 }
                 keysToRemove.forEach(k => localStorage.removeItem(k));
-                alert(`${keysToRemove.length} Listen wurden geleert.`);
-                if (currentCity) renderNotes();
+                alert(`${keysToRemove.length} Einträge wurden geleert.`);
+                if (currentCity) openCityModal(currentCity); // re-render
             }
         }
 
