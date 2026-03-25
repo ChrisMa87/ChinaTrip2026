@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>China Reise 2026</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #f8fafc;
+            /* Prevent pull-to-refresh on mobile */
+            overscroll-behavior-y: none;
+        }
+
+        .tab-content {
+            display: none;
+            height: 100vh;
+            overflow-y: auto;
+            padding-bottom: 6rem;
+            /* space for floating navbar */
+            opacity: 0;
+            transition: opacity 0.3s ease-in-out;
+        }
+
+        .tab-content.active {
+            display: block;
+            opacity: 1;
+        }
+
+        #map-container {
+            height: 100vh;
+            width: 100%;
+        }
+
+        /* Glassmorphism Navigation */
+        .glass-nav {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+        }
+
+        /* Bottom Sheet Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(15, 23, 42, 0.4);
+            backdrop-filter: blur(4px);
+            z-index: 50;
+            align-items: flex-end;
+            /* Align bottom for mobile */
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .modal.active {
+            display: flex;
+            opacity: 1;
+        }
+
+        .modal-content {
+            width: 100%;
+            max-width: 600px;
+            max-height: 85vh;
+            background: #ffffff;
+            border-radius: 24px 24px 0 0;
+            transform: translateY(100%);
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.1);
+        }
+
+        @media (min-width: 640px) {
+            .modal {
+                align-items: center;
+                padding: 1rem;
+            }
+
+            .modal-content {
+                border-radius: 24px;
+                transform: scale(0.95);
+                transition: transform 0.3s ease, opacity 0.3s ease;
+            }
+
+            .modal.active .modal-content {
+                transform: scale(1);
+            }
+        }
+
+        .modal.active .modal-content {
+            transform: translateY(0);
+        }
+
+        /* Hidden scrollbar but keep functionality */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Print Settings */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+
+            #emergency-card,
+            #emergency-card * {
+                visibility: visible;
+            }
+
+            #emergency-card {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                margin: 0;
+                padding: 20px;
+                box-shadow: none !important;
+                border: 2px solid #ef4444;
+                border-radius: 12px;
+            }
+
+            .no-print {
+                display: none !important;
+            }
+        }
+
+        /* Weather Scroll snap */
+        .weather-scroll {
+            scroll-snap-type: x mandatory;
+        }
+
+        .weather-card {
+            scroll-snap-align: start;
+        }
+
+        /* Custom marker pulse animation */
+        .pulse-marker {
+            width: 20px;
+            height: 20px;
+            background-color: #059669;
+            border-radius: 50%;
+            border: 3px solid #ffffff;
+            box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.7);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.7);
+            }
+
+            70% {
+                transform: scale(1);
+                box-shadow: 0 0 0 10px rgba(5, 150, 105, 0);
+            }
+
+            100% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(5, 150, 105, 0);
+            }
+        }
+    </style>
+</head>
+
+<body class="text-slate-800 antialiased h-screen overflow-hidden selection:bg-teal-200">
+
+    <!-- Tab 1: Map View -->
+    <div id="tab-map" class="tab-content active p-0 m-0">
+        <div id="map-container"></div>
+    </div>
+
+    <!-- Tab 2: Toddler Nutrition View -->
+    <div id="tab-nutrition" class="tab-content px-4 pt-12 md:px-8">
+        <div class="max-w-2xl mx-auto space-y-6">
+            <h1
+                class="text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-teal-600 to-emerald-500">
+                Kinderernährung
+            </h1>
+
+            <div class="bg-white rounded-3xl shadow-sm border border-slate-100 p-6 md:p-8">
+                <h2 class="text-xl font-bold mb-4 text-slate-800 flex items-center gap-3">
+                    <span class="p-2 bg-teal-50 text-teal-600 rounded-xl">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                    </span>
+                    Allergie-Informationen
+                </h2>
+                <p class="text-slate-600 mb-6 leading-relaxed">
+                    Das Füttern eines Kleinkindes mit Lebensmittelallergien erfordert in China besondere Vorsicht.
+                    Sojasauce (enthält Weizen) und Eier sind in fast jedem Wok-Gericht versteckt.
+                </p>
+                <div class="space-y-4">
+                    <div class="flex gap-4 items-start bg-slate-50 p-4 rounded-2xl">
+                        <div class="bg-amber-100 p-2 rounded-lg text-amber-700 font-bold block">🌾</div>
+                        <div>
+                            <strong class="text-slate-800 text-sm block mb-1">Kein Gluten/Weizen</strong>
+                            <p class="text-sm text-slate-600">Vorsicht bei Sojasauce (酱油), Nudeln (面条) und Teigtaschen
+                                (饺子).</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-4 items-start bg-slate-50 p-4 rounded-2xl">
+                        <div class="bg-blue-100 p-2 rounded-lg text-blue-700 font-bold block">🥛</div>
+                        <div>
+                            <strong class="text-slate-800 text-sm block mb-1">Keine Milchprodukte</strong>
+                            <p class="text-sm text-slate-600">Milch taucht meist nur in Backwaren auf.</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-4 items-start bg-slate-50 p-4 rounded-2xl">
+                        <div class="bg-orange-100 p-2 rounded-lg text-orange-700 font-bold block">🥚</div>
+                        <div>
+                            <strong class="text-slate-800 text-sm block mb-1">Kein Ei</strong>
+                            <p class="text-sm text-slate-600">Häufig in gebratenem Reis & Suppen (鸡蛋).</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Emergency Card -->
+            <div id="emergency-card"
+                class="bg-gradient-to-br from-red-50 to-white rounded-3xl border border-red-100 shadow-md p-6 md:p-8 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-2 h-full bg-red-500"></div>
+                <div class="flex items-center gap-3 mb-6">
+                    <span class="text-4xl drop-shadow-sm">🛑</span>
+                    <h2 class="text-2xl font-black text-red-700 uppercase tracking-widest">Notfallkarte</h2>
+                </div>
+                <div class="space-y-5">
+                    <p class="text-lg font-semibold text-slate-800">
+                        Mein Kind hat lebensbedrohliche Allergien.
+                    </p>
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-red-100">
+                        <p class="text-xl font-bold text-red-600 text-center uppercase tracking-wide">
+                            No Gluten/Wheat, No Dairy, No Egg
+                        </p>
+                    </div>
+
+                    <div class="mt-8">
+                        <div class="bg-red-600 text-white p-6 rounded-2xl shadow-inner">
+                            <p class="text-lg font-bold mb-4 opacity-90 text-sm uppercase tracking-widest">Für das
+                                Personal:</p>
+                            <p class="text-3xl font-black mb-4 tracking-wide leading-snug">我的孩子有严重的食物过敏。</p>
+                            <p class="text-xl font-bold leading-relaxed space-y-3 opacity-95">
+                                <span class="block bg-red-700/50 p-2 rounded-lg">❌ 不能吃：麸质/小麦 (包括酱油)</span>
+                                <span class="block bg-red-700/50 p-2 rounded-lg">❌ 不能吃：乳制品 (牛奶等)</span>
+                                <span class="block bg-red-700/50 p-2 rounded-lg">❌ 不能吃：鸡蛋</span>
+                            </p>
+                            <p class="text-base font-medium mt-6 pt-4 border-t border-red-500/30">
+                                如果食物中含有这些成分，我的孩子会有生命危险。谢谢您的理解与帮助！
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="window.print()"
+                class="no-print w-full bg-gradient-to-r from-teal-600 to-emerald-500 hover:from-teal-700 hover:to-emerald-600 text-white font-bold py-4 px-6 rounded-2xl shadow-lg shadow-teal-500/30 transition-all active:scale-95 flex items-center justify-center gap-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                    </path>
+                </svg>
+                Notfallkarte Drucken
+            </button>
+        </div>
+    </div>
+
+    <!-- Tab 3: Settings View -->
+    <div id="tab-settings" class="tab-content px-4 pt-12 md:px-8">
+        <div class="max-w-xl mx-auto space-y-6">
+            <h1
+                class="text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-teal-600 to-emerald-500 mb-8">
+                Einstellungen
+            </h1>
+
+            <div class="bg-white rounded-3xl shadow-sm border border-slate-100 p-6 md:p-8">
+                <h3 class="text-xl font-bold text-slate-800 mb-3 flex items-center gap-3">
+                    <span class="p-2 bg-slate-50 text-slate-500 rounded-xl">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
+                            </path>
+                        </svg>
+                    </span>
+                    Datenverwaltung
+                </h3>
+                <p class="text-slate-500 mb-6 text-sm md:text-base leading-relaxed">
+                    Hiermit löschen Sie alle Listen & Notizen, die Sie lokal auf diesem Gerät gespeichert haben. Diese
+                    Aktion kann nicht rückgängig gemacht werden.
+                </p>
+                <button onclick="clearAllNotes()"
+                    class="w-full bg-red-50 text-red-600 border border-red-200 hover:bg-red-600 hover:text-white font-bold py-4 px-4 rounded-xl transition-all active:scale-95 duration-200">
+                    Alle lokalen Daten löschen
+                </button>
+            </div>
+
+            <div
+                class="bg-gradient-to-br from-teal-50 to-emerald-50 rounded-3xl border border-teal-100/50 p-6 md:p-8 flex items-start gap-4">
+                <span class="p-2 bg-white text-teal-600 rounded-xl shadow-sm mt-1 flex-shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                </span>
+                <div>
+                    <h3 class="text-lg font-bold text-teal-900 mb-2">Datenschutz</h3>
+                    <p class="text-teal-800 text-sm leading-relaxed">
+                        Diese App funktioniert zu 100% offline (außer Wetterabruf & Kartendaten). Ihre Listen werden nur
+                        lokal in Ihrem Browser via LocalStorage gespeichert. Die statischen Reisedaten sind direkt in
+                        die App integriert.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Bottom Navigation Bar -->
+    <div class="fixed bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-sm z-40">
+        <nav class="glass-nav rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] px-2 py-2">
+            <ul class="flex justify-between items-center relative">
+                <li class="flex-1">
+                    <button onclick="switchTab('map')" id="btn-map"
+                        class="nav-btn active w-full py-3 flex flex-col items-center justify-center gap-1 rounded-xl transition-all text-teal-600">
+                        <svg class="w-6 h-6 stroke-current transition-transform duration-300 transform" fill="none"
+                            stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7">
+                            </path>
+                        </svg>
+                        <span
+                            class="text-[10px] font-bold uppercase tracking-widest opacity-100 transition-opacity">Karte</span>
+                    </button>
+                </li>
+                <li class="flex-1">
+                    <button onclick="switchTab('nutrition')" id="btn-nutrition"
+                        class="nav-btn w-full py-3 flex flex-col items-center justify-center gap-1 rounded-xl transition-all text-slate-400 hover:text-slate-600">
+                        <svg class="w-6 h-6 stroke-current transition-transform duration-300 transform" fill="none"
+                            stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z">
+                            </path>
+                        </svg>
+                        <span
+                            class="text-[10px] font-bold uppercase tracking-widest opacity-100 transition-opacity">Essen</span>
+                    </button>
+                </li>
+                <li class="flex-1">
+                    <button onclick="switchTab('settings')" id="btn-settings"
+                        class="nav-btn w-full py-3 flex flex-col items-center justify-center gap-1 rounded-xl transition-all text-slate-400 hover:text-slate-600">
+                        <svg class="w-6 h-6 stroke-current transition-transform duration-300 transform" fill="none"
+                            stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
+                            </path>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z">
+                            </path>
+                        </svg>
+                        <span
+                            class="text-[10px] font-bold uppercase tracking-widest opacity-100 transition-opacity">Optionen</span>
+                    </button>
+                </li>
+            </ul>
+        </nav>
+    </div>
+
+    <!-- Smart Bottom Sheet Modal -->
+    <div id="city-modal" class="modal px-0 sm:px-4">
+        <div class="modal-content relative flex flex-col h-[85vh]">
+
+            <!-- Drag Handle for Mobile (visual only) -->
+            <div class="w-full flex justify-center pt-3 pb-1 sm:hidden relative z-20">
+                <div class="w-12 h-1.5 bg-slate-200 rounded-full"></div>
+            </div>
+
+            <!-- Header -->
+            <div
+                class="px-6 pb-4 pt-2 sm:pt-6 border-b border-slate-100/60 flex justify-between items-center bg-white sticky top-0 z-10 rounded-t-3xl">
+                <div>
+                    <h2 id="modal-title" class="text-3xl font-extrabold text-slate-900 tracking-tight">Stadt</h2>
+                    <div class="flex items-center gap-2 mt-1">
+                        <span class="inline-block w-2 h-2 rounded-full bg-teal-500"></span>
+                        <p id="modal-dates" class="text-sm font-bold text-teal-600 tracking-wide uppercase">Datum</p>
+                    </div>
+                </div>
+                <button onclick="closeModal()"
+                    class="text-slate-400 hover:text-slate-800 bg-slate-50 hover:bg-slate-100 rounded-full p-2 transition-colors active:scale-95">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Scrollable Body -->
+            <div class="p-6 overflow-y-auto flex-1 bg-slate-50/50 no-scrollbar pb-24">
+
+                <!-- Hotel Section -->
+                <div class="mb-6 bg-white p-4 rounded-2xl border border-slate-100 shadow-sm flex items-start gap-4">
+                    <div class="bg-indigo-50 p-2 rounded-xl text-indigo-500">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4">
+                            </path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-1">UNSER HOTEL</h3>
+                        <p id="modal-hotel" class="font-bold text-slate-800 text-sm leading-snug">Hotel Name</p>
+                    </div>
+                </div>
+
+                <!-- Weather Section -->
+                <div class="mb-8">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest">Wettervorhersage</h3>
+                        <button id="weather-btn"
+                            class="text-xs font-bold text-teal-600 bg-teal-50 px-3 py-1.5 rounded-lg active:scale-95 transition-all">
+                            Jetzt laden
+                        </button>
+                    </div>
+
+                    <div id="weather-result" class="hidden">
+                        <!-- Horizontal Scroll for cards -->
+                        <div class="flex gap-3 overflow-x-auto weather-scroll pb-4 no-scrollbar -mx-6 px-6"
+                            id="weather-cards-container">
+                            <!-- Injected generated weather cards -->
+                        </div>
+                        <p id="weather-error" class="text-sm text-red-500 hidden mt-2"></p>
+                    </div>
+                </div>
+
+                <!-- Notes / To-Do List Section -->
+                <div>
+                    <h3
+                        class="text-xs font-black text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
+                        <span>Checkliste & Notizen</span>
+                    </h3>
+
+                    <div
+                        class="bg-white rounded-2xl shadow-[0_2px_10px_rgb(0,0,0,0.04)] border border-slate-100 overflow-hidden">
+                        <!-- Input Area -->
+                        <form id="note-form" class="flex p-2 border-b border-slate-50 bg-slate-50/50">
+                            <input type="text" id="note-input"
+                                class="flex-1 bg-transparent px-3 py-2 text-slate-800 text-sm font-medium focus:outline-none placeholder-slate-400"
+                                placeholder="Was gibt's zu tun? (z.B. Ticket kaufen)">
+                            <button type="submit"
+                                class="bg-teal-600 text-white p-2.5 rounded-xl shadow-md hover:bg-teal-700 active:bg-teal-800 transition-colors">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path>
+                                </svg>
+                            </button>
+                        </form>
+
+                        <!-- List -->
+                        <ul id="notes-list" class="divide-y divide-slate-100 empty:hidden">
+                            <!-- Items injected dynamically -->
+                        </ul>
+                        <div id="notes-empty" class="p-6 text-center text-slate-400 text-sm font-medium">
+                            Noch keine Notizen hinzugefügt.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <script>
+        // --- DATA ---
+        // Removed Frankfurt, precise dates mapped
+        const itineraryData = [
+            { id: "peking", cityName: "Peking", startDate: "2026-03-27", endDate: "2026-03-31", latitude: 39.9042, longitude: 116.4074, hotel: "Le Joy Hotel" },
+            { id: "qingdao", cityName: "Qingdao", startDate: "2026-03-31", endDate: "2026-04-03", latitude: 36.0671, longitude: 120.3826, hotel: "Qingdao Yihai Garden Hotel (May Fourth Square)" },
+            { id: "shanghai", cityName: "Shanghai", startDate: "2026-04-03", endDate: "2026-04-09", latitude: 31.2304, longitude: 121.4737, hotel: "HUALUXE Hotels and Resorts SHANGHAI CHANGFENG PARK" },
+            { id: "xian", cityName: "Xian", startDate: "2026-04-09", endDate: "2026-04-12", latitude: 34.3416, longitude: 108.9398, hotel: "Yun He Ye Bo Hotel (Xi'an Zhonggulou South Gate)" },
+            { id: "chengdu", cityName: "Chengdu", startDate: "2026-04-12", endDate: "2026-04-16", latitude: 30.6586, longitude: 104.0648, hotel: "Mercure Chengdu Jinglan" }
+        ];
+
+        // --- GLOBAL STATE ---
+        let map;
+        let currentCity = null;
+
+        // --- NAVIGATION LOGIC ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            document.getElementById(`tab-${tabId}`).classList.add('active');
+
+            // Style updating
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('text-teal-600', 'bg-teal-50/50');
+                btn.classList.add('text-slate-400');
+                btn.querySelector('svg').setAttribute('stroke-width', '2');
+            });
+
+            const activeBtn = document.getElementById(`btn-${tabId}`);
+            activeBtn.classList.remove('text-slate-400');
+            activeBtn.classList.add('text-teal-600');
+            activeBtn.querySelector('svg').setAttribute('stroke-width', '2.5');
+
+            if (tabId === 'map' && map) {
+                setTimeout(() => map.invalidateSize(), 150);
+            }
+        }
+
+        // --- MAP INITIALIZATION ---
+        function initMap() {
+            // Initial center, will be overridden by fitBounds
+            map = L.map('map-container', { zoomControl: false }).setView([35.8617, 104.1954], 4);
+
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                maxZoom: 19
+            }).addTo(map);
+
+            const coordinates = [];
+
+            itineraryData.forEach((city, idx) => {
+                const latLang = [city.latitude, city.longitude];
+                coordinates.push(latLang);
+
+                const markerIcon = L.divIcon({
+                    className: 'custom-div-icon',
+                    html: `<div class="pulse-marker"></div>`,
+                    iconSize: [20, 20],
+                    iconAnchor: [10, 10]
+                });
+
+                const marker = L.marker(latLang, { icon: markerIcon }).addTo(map);
+
+                marker.bindTooltip(city.cityName, {
+                    permanent: true, direction: 'top',
+                    className: 'font-bold text-slate-800 bg-white/95 px-3 py-1.5 rounded-xl shadow-md border-0 text-sm backdrop-blur-sm',
+                    offset: [0, -10]
+                });
+
+                marker.on('click', () => openCityModal(city));
+            });
+
+            if (coordinates.length > 1) {
+                const polyline = L.polyline(coordinates, {
+                    color: '#0d9488', weight: 4, opacity: 0.8,
+                    dashArray: '10, 10', lineJoin: 'round'
+                }).addTo(map);
+
+                // Focus on China route explicitly across available space
+                map.fitBounds(polyline.getBounds(), { padding: [40, 40] });
+            }
+        }
+
+        // --- DATE FORMATTER ---
+        function formatDateRange(start, end) {
+            const opts = { day: '2-digit', month: '2-digit', year: 'numeric' };
+            const s = new Date(start).toLocaleDateString('de-DE', opts);
+            const e = new Date(end).toLocaleDateString('de-DE', opts);
+            return `${s} - ${e}`;
+        }
+
+        function formatDayMonth(dateStr) {
+            const opts = { weekday: 'short', day: '2-digit', month: '2-digit' };
+            return new Date(dateStr).toLocaleDateString('de-DE', opts);
+        }
+
+        // --- MODAL LOGIC ---
+        function openCityModal(city) {
+            currentCity = city;
+
+            document.getElementById('modal-title').textContent = city.cityName;
+            document.getElementById('modal-dates').textContent = formatDateRange(city.startDate, city.endDate);
+            document.getElementById('modal-hotel').textContent = city.hotel || 'Nicht gebucht';
+
+            renderNotes();
+
+            // Weather Setup
+            const weatherBtn = document.getElementById('weather-btn');
+            const weatherResult = document.getElementById('weather-result');
+            const weatherError = document.getElementById('weather-error');
+
+            weatherBtn.innerHTML = "Wetter abrufen";
+            weatherBtn.disabled = false;
+            weatherBtn.onclick = () => fetchWeather(city);
+
+            weatherResult.classList.add('hidden');
+            weatherError.classList.add('hidden');
+
+            document.getElementById('city-modal').classList.add('active');
+        }
+
+        function closeModal() {
+            document.getElementById('city-modal').classList.remove('active');
+            currentCity = null;
+        }
+
+        // Close when clicking overlay
+        document.getElementById('city-modal').addEventListener('click', function (e) {
+            if (e.target === this) closeModal();
+        });
+
+        // --- NOTES LOGIC ---
+        function getNotesKey() {
+            return `notes_${currentCity.id}`;
+        }
+
+        function getNotes() {
+            const raw = localStorage.getItem(getNotesKey());
+            return raw ? JSON.parse(raw) : [];
+        }
+
+        function saveNotes(notesArr) {
+            localStorage.setItem(getNotesKey(), JSON.stringify(notesArr));
+        }
+
+        function renderNotes() {
+            if (!currentCity) return;
+            const notes = getNotes();
+            const listEl = document.getElementById('notes-list');
+            const emptyEl = document.getElementById('notes-empty');
+
+            listEl.innerHTML = '';
+
+            if (notes.length === 0) {
+                emptyEl.style.display = 'block';
+            } else {
+                emptyEl.style.display = 'none';
+                notes.forEach((note, idx) => {
+                    const li = document.createElement('li');
+                    li.className = 'p-3 flex justify-between items-center group transition-colors hover:bg-slate-50';
+                    li.innerHTML = `
+                        <div class="flex items-center gap-3 flex-1 min-w-0">
+                            <div class="w-1.5 h-1.5 rounded-full bg-teal-500 flex-shrink-0"></div>
+                            <span class="text-slate-700 font-medium text-sm truncate">${escapeHtml(note)}</span>
+                        </div>
+                        <button onclick="deleteNote(${idx})" class="p-2 text-slate-300 hover:text-red-500 rounded-lg hover:bg-red-50 transition-colors">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        </button>
+                    `;
+                    listEl.appendChild(li);
+                });
+            }
+        }
+
+        document.getElementById('note-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const input = document.getElementById('note-input');
+            const val = input.value.trim();
+            if (val && currentCity) {
+                const arr = getNotes();
+                arr.push(val);
+                saveNotes(arr);
+                input.value = '';
+                renderNotes();
+            }
+        });
+
+        window.deleteNote = function (index) {
+            if (currentCity) {
+                const arr = getNotes();
+                arr.splice(index, 1);
+                saveNotes(arr);
+                renderNotes();
+            }
+        };
+
+        function escapeHtml(unsafe) {
+            return unsafe.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+
+        // --- WEATHER LOGIC ---
+        function getWeatherEmoji(code) {
+            // WMO Weather interpretation codes
+            if (code === 0) return '☀️'; // Clear
+            if (code > 0 && code <= 3) return '🌤️'; // Partly cloudy
+            if (code >= 45 && code <= 48) return '🌫️'; // Fog
+            if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return '🌧️'; // Rain
+            if (code >= 71 && code <= 77) return '❄️'; // Snow
+            if (code >= 95) return '⛈️'; // Thunderstorm
+            return '☁️';
+        }
+
+        async function fetchWeather(city) {
+            const btn = document.getElementById('weather-btn');
+            const resultDiv = document.getElementById('weather-result');
+            const container = document.getElementById('weather-cards-container');
+            const errorP = document.getElementById('weather-error');
+
+            btn.innerHTML = `<svg class="animate-spin h-4 w-4 inline mr-1 text-teal-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Lade...`;
+            btn.disabled = true;
+
+            try {
+                // Fetch daily forecast for up to 16 days
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.latitude}&longitude=${city.longitude}&daily=weathercode,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=16`;
+                const response = await fetch(url);
+                const data = await response.json();
+
+                if (data.daily) {
+                    const dates = data.daily.time; // array of "YYYY-MM-DD"
+                    const maxTemps = data.daily.temperature_2m_max;
+                    const minTemps = data.daily.temperature_2m_min;
+                    const codes = data.daily.weathercode;
+
+                    let generatedHtml = '';
+                    let matchedDays = 0;
+
+                    for (let i = 0; i < dates.length; i++) {
+                        const dateCode = dates[i]; // "YYYY-MM-DD"
+                        // Only add if inside travel range
+                        if (dateCode >= city.startDate && dateCode <= city.endDate) {
+                            matchedDays++;
+                            const emoji = getWeatherEmoji(codes[i]);
+                            const dateLabel = formatDayMonth(dateCode);
+
+                            generatedHtml += `
+                                <div class="weather-card flex-shrink-0 w-28 bg-white p-3 rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center justify-center snap-start">
+                                    <span class="text-xs font-bold text-slate-400 mb-1 border-b border-slate-100 pb-1 w-full text-center tracking-wide">${dateLabel}</span>
+                                    <span class="text-3xl my-2 drop-shadow-sm">${emoji}</span>
+                                    <div class="flex items-center gap-2 text-sm font-black">
+                                        <span class="text-slate-800">${Math.round(maxTemps[i])}°</span>
+                                        <span class="text-slate-400 font-medium">${Math.round(minTemps[i])}°</span>
+                                    </div>
+                                </div>
+                            `;
+                        }
+                    }
+
+                    if (matchedDays > 0) {
+                        container.innerHTML = generatedHtml;
+                        resultDiv.classList.remove('hidden');
+                        errorP.classList.add('hidden');
+                    } else {
+                        throw new Error("Reisedatum liegt nicht in den nächsten 16 Tagen.");
+                    }
+                } else {
+                    throw new Error("Keine validen Wetterdaten erhalten.");
+                }
+            } catch (error) {
+                console.error("Wetter Fehler:", error);
+                errorP.textContent = error.message || "Fehler beim Abrufen der Wetterdaten.";
+                errorP.classList.remove('hidden');
+            } finally {
+                btn.innerHTML = "Aktualisieren";
+                btn.disabled = false;
+            }
+        }
+
+        // --- SETTINGS LOGIC ---
+        function clearAllNotes() {
+            if (confirm("Möchten Sie wirklich alle lokalen Notizen permanent löschen?")) {
+                let keysToRemove = [];
+                for (let i = 0; i < localStorage.length; i++) {
+                    const key = localStorage.key(i);
+                    if (key && key.startsWith('notes_')) {
+                        keysToRemove.push(key);
+                    }
+                }
+                keysToRemove.forEach(k => localStorage.removeItem(k));
+                alert(`${keysToRemove.length} Listen wurden geleert.`);
+                if (currentCity) renderNotes();
+            }
+        }
+
+        // --- INIT ---
+        document.addEventListener('DOMContentLoaded', () => {
+            initMap();
+        });
+    </script>
+</body>
+
+</html>
